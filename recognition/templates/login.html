@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}登录 · 人脸识别签到系统{% endblock %}
+
+{% block content %}
+<div class="card center">
+    <h2>账号登录</h2>
+    <p style="color:var(--muted);font-size:14px;">登录后进入人脸识别签到流程。默认管理员：admin / admin123</p>
+    <form method="post" action="{% url 'recognition:login' %}">
+        {% csrf_token %}
+        <div class="form-row">
+            <label for="id_username">账号</label>
+            <input class="form-input" type="text" id="id_username" name="username" required autofocus
+                   placeholder="请输入账号">
+        </div>
+        <div class="form-row">
+            <label for="id_password">密码</label>
+            <input class="form-input" type="password" id="id_password" name="password" required
+                   placeholder="请输入密码">
+        </div>
+        <button type="submit" class="btn primary" style="width:100%;">登录</button>
+    </form>
+</div>
+{% endblock %}

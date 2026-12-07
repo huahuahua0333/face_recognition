@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}统计仪表盘 · 人脸识别签到系统{% endblock %}
+
+{% block content %}
+<style>
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 12px; }
+    .stat-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 18px; text-align: center; }
+    .stat-num { font-size: 26px; font-weight: 700; color: var(--primary); }
+    .stat-label { margin-top: 6px; color: var(--muted); font-size: 13px; }
+    @media (max-width: 760px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+
+<div class="card">
+    <h2>识别统计仪表盘</h2>
+    <div class="stat-grid">
+        <div class="stat-card"><div class="stat-num">{{ stats.person_count }}</div><div class="stat-label">人脸库人数</div></div>
+        <div class="stat-card"><div class="stat-num">{{ stats.today_checked_in }}</div><div class="stat-label">今日签到人数</div></div>
+        <div class="stat-card"><div class="stat-num">{{ stats.today_total }}</div><div class="stat-label">今日识别次数</div></div>
+        <div class="stat-card"><div class="stat-num">{{ stats.total }}</div><div class="stat-label">累计识别次数</div></div>
+        <div class="stat-card"><div class="stat-num">{{ stats.success_total }}</div><div class="stat-label">识别成功</div></div>
+        <div class="stat-card"><div class="stat-num">{{ stats.unknown_total }}</div><div class="stat-label">未登记人员</div></div>
+        <div class="stat-card"><div class="stat-num">{{ stats.no_face_total }}</div><div class="stat-label">未检测到人脸</div></div>
+        <div class="stat-card"><div class="stat-num">{{ stats.success_rate }}%</div><div class="stat-label">识别成功率</div></div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:18px;">
+    <h2>最近识别记录</h2>
+    {% if recent %}
+    <table>
+        <thead>
+            <tr>
+                <th>时间</th>
+                <th>状态</th>
+                <th>匹配人员</th>
+                <th>工号</th>
+                <th>特征距离</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for record in recent %}
+            <tr>
+                <td>{{ record.created_at|date:"Y-m-d H:i:s" }}</td>
+                <td><span class="status-tag tag-{{ record.status }}">{{ record.get_status_display }}</span></td>
+                <td>{{ record.person.name|default:"—" }}</td>
+                <td>{{ record.person.employee_id|default:"—" }}</td>
+                <td>{% if record.distance %}{{ record.distance|floatformat:3 }}{% else %}—{% endif %}</td>
+                <td style="max-width:320px;">{{ record.message }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty">暂无识别记录。</div>
+    {% endif %}
+</div>
+{% endblock %}

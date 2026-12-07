@@ -1,0 +1,34 @@
+# Python 字节码与缓存
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# 虚拟环境
+venv/
+.venv/
+env/
+ENV/
+
+# Django 运行时数据（首次 migrate 后在本地生成，不纳入版本库）
+db.sqlite3
+db.sqlite3-shm
+db.sqlite3-wal
+media/
+staticfiles/
+
+# 环境变量
+.env
+.env.local
+
+# 日志
+*.log
+
+# IDE / 系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

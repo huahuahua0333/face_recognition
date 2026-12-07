@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}录入新人 · 人脸识别签到系统{% endblock %}
+
+{% block content %}
+<div class="card center">
+    <h2>录入新人</h2>
+    <p style="color:var(--muted);font-size:14px;">上传本人正面、光线充足的单人照片，系统后台提取 128 维人脸特征入库。</p>
+    <form method="post" action="{% url 'recognition:person_add' %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="form-row">
+            <label for="id_name">姓名</label>
+            {{ form.name }}
+            {% if form.name.errors %}<div class="msg error">{{ form.name.errors|join:"；" }}</div>{% endif %}
+        </div>
+        <div class="form-row">
+            <label for="id_employee_id">工号</label>
+            {{ form.employee_id }}
+            {% if form.employee_id.errors %}<div class="msg error">{{ form.employee_id.errors|join:"；" }}</div>{% endif %}
+        </div>
+        <div class="form-row">
+            <label for="id_photo">正面照片</label>
+            {{ form.photo }}
+            {% if form.photo.errors %}<div class="msg error">{{ form.photo.errors|join:"；" }}</div>{% endif %}
+        </div>
+        <button type="submit" class="btn primary" style="width:100%;">提取特征并入库</button>
+    </form>
+    <p style="margin-top:16px;"><a href="{% url 'recognition:people_list' %}">返回人脸库</a></p>
+</div>
+{% endblock %}

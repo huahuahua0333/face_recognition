@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}人脸库 · 人脸识别签到系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2>人脸库（已登记人员）</h2>
+        <a class="btn primary" href="{% url 'recognition:person_add' %}">录入新人</a>
+    </div>
+
+    {% if persons %}
+    <table>
+        <thead>
+            <tr>
+                <th>照片</th>
+                <th>姓名</th>
+                <th>工号</th>
+                <th>特征维度</th>
+                <th>录入时间</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for person in persons %}
+            <tr>
+                <td>
+                    {% if person.photo %}
+                    <img class="thumb" src="{{ person.photo.url }}" alt="{{ person.name }}">
+                    {% else %}
+                    <div class="thumb" style="display:flex;align-items:center;justify-content:center;color:var(--muted);">无</div>
+                    {% endif %}
+                </td>
+                <td>{{ person.name }}</td>
+                <td>{{ person.employee_id }}</td>
+                <td>{{ person.encoding_dim }}</td>
+                <td>{{ person.created_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                    <form method="post" action="{% url 'recognition:person_delete' person.pk %}"
+                          onsubmit="return confirm('确定删除 {{ person.name }} 的人脸特征？历史识别记录会保留为未关联。');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn" style="color:var(--danger);padding:6px 12px;">删除</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty">人脸库为空，请点击右上角「录入新人」上传正面照片并提取人脸特征。</div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}人脸识别 · 人脸识别签到系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>人脸识别签到</h2>
+    <p style="color:var(--muted);font-size:14px;">流程：打开摄像头 → 抓拍 → 后台与库内人脸特征比对 → 显示结果并写入记录。比对阈值 {{ threshold }}。</p>
+
+    {% if not fr_available %}
+    <div class="warn">face_recognition 依赖未安装，后台比对不可用：{{ fr_error }}。请先按 README 安装依赖后重启服务。</div>
+    {% elif person_count == 0 %}
+    <div class="warn">人脸库为空，比对结果将为“未登记人员”。请先到「人脸库」录入人员。</div>
+    {% endif %}
+
+    <div class="camera-wrap">
+        <div class="preview-box" id="previewBox">
+            <video id="video" autoplay playsinline muted></video>
+            <img id="preview" alt="抓拍预览" hidden>
+            <div id="overlay" class="overlay"></div>
+        </div>
+        <canvas id="canvas" hidden></canvas>
+    </div>
+
+    <div class="actions">
+        <button id="btn-start" class="btn" type="button">重新打开摄像头</button>
+        <button id="btn-capture" class="btn primary" type="button" disabled>抓拍并后台比对</button>
+    </div>
+
+    <div id="result" class="hidden" style="margin-top:18px;"></div>
+    {% csrf_token %}
+</div>
+
+<style>
+    .camera-wrap { display: flex; justify-content: center; margin: 14px 0; }
+    .preview-box { position: relative; width: 640px; max-width: 100%; aspect-ratio: 4 / 3; background: #111; border-radius: 14px; overflow: hidden; }
+    .preview-box video, .preview-box img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; }
+    .overlay { position: absolute; inset: 0; pointer-events: none; }
+    .face-box { position: absolute; border: 2px solid; border-radius: 6px; }
+    .face-box.ok { border-color: #16a34a; }
+    .face-box.unknown { border-color: #d97706; }
+    .face-label { position: absolute; top: -22px; left: 0; font-size: 12px; background: rgba(0, 0, 0, .72); color: #fff; padding: 1px 8px; border-radius: 6px; white-space: nowrap; }
+    .actions { display: flex; gap: 12px; justify-content: center; }
+    .result-box { border-radius: 14px; padding: 18px; border: 1px solid; }
+    .result-box.success { background: #ecfdf5; border-color: #a7f3d0; }
+    .result-box.unknown { background: #fffbeb; border-color: #fde68a; }
+    .result-box.no_face, .result-box.multiple_faces { background: #f1f5f9; border-color: #e2e8f0; }
+    .result-box.error { background: #fef2f2; border-color: #fecaca; }
+    .result-title { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
+    .result-box.success .result-title { color: var(--success); }
+    .result-box.unknown .result-title { color: var(--warn); }
+    .result-box.error .result-title { color: var(--danger); }
+    .result-msg { font-size: 14px; }
+    .result-person { margin-top: 8px; font-size: 16px; font-weight: 600; }
+    .result-meta { margin-top: 6px; color: var(--muted); font-size: 13px; }
+    .face-result { border-top: 1px dashed #e2e8f0; padding: 10px 0; }
+    .face-head { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; font-size: 14px; color: var(--muted); }
+</style>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+    const video = document.getElementById('video');
+    const preview = document.getElementById('preview');
+    const overlay = document.getElementById('overlay');
+    const canvas = document.getElementById('canvas');
+    const result = document.getElementById('result');
+    const btnStart = document.getElementById('btn-start');
+    const btnCapture = document.getElementById('btn-capture');
+    let stream = null;
+
+    function getCookie(name) {
+        const match = document.cookie.match('(^|;)\\s*' + name + '=([^;]+)');
+        return match ? match.pop() : '';
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
+    }
+
+    function showBusy(message) {
+        result.classList.remove('hidden');
+        result.innerHTML = '<div class="result-box no_face"><div class="result-title">处理中</div><div class="result-msg">' + escapeHtml(message) + '</div></div>';
+    }
+
+    function showError(message) {
+        result.classList.remove('hidden');
+        result.innerHTML = '<div class="result-box error"><div class="result-title">错误</div><div class="result-msg">' + escapeHtml(message) + '</div></div>';
+    }
+
+    function renderResult(data) {
+        result.classList.remove('hidden');
+        let html = '';
+        if (data.results && data.results.length) {
+            const boxCls = data.status === 'success' ? 'success' : 'unknown';
+            html += '<div class="result-box ' + boxCls + '">';
+            html += '<div class="result-title">' + escapeHtml(data.message || '') + '</div>';
+            data.results.forEach(function (r) {
+                html += '<div class="face-result ' + escapeHtml(r.status) + '">';
+                html += '<div class="face-head"><span class="status-tag tag-' + escapeHtml(r.status) + '">' + escapeHtml(r.status_label) + '</span><span>第 ' + r.index + ' 人</span></div>';
+                if (r.person) {
+                    html += '<div class="result-person">' + escapeHtml(r.person.name) + ' · 工号 ' + escapeHtml(r.person.employee_id) + '</div>';
+                }
+                if (r.distance !== null && r.distance !== undefined) {
+                    html += '<div class="result-meta">特征距离 ' + Number(r.distance).toFixed(3) + '</div>';
+                }
+                html += '<div class="result-msg">' + escapeHtml(r.message) + '</div></div>';
+            });
+            html += '<div class="result-meta">时间：' + escapeHtml(data.time || '') + '</div></div>';
+        } else {
+            const status = data.status || 'error';
+            html += '<div class="result-box ' + escapeHtml(status) + '">';
+            html += '<div class="result-title">' + escapeHtml(data.status_label || status) + '</div>';
+            html += '<div class="result-msg">' + escapeHtml(data.message || '') + '</div>';
+            html += '<div class="result-meta">时间：' + escapeHtml(data.time || '') + '</div></div>';
+        }
+        result.innerHTML = html;
+        drawBoxes(data.results || []);
+    }
+
+    function drawBoxes(results) {
+        overlay.innerHTML = '';
+        results.forEach(function (r) {
+            if (!r.box) { return; }
+            const b = r.box;
+            const box = document.createElement('div');
+            box.className = 'face-box ' + (r.status === 'success' ? 'ok' : 'unknown');
+            box.style.left = (b.x * 100) + '%';
+            box.style.top = (b.y * 100) + '%';
+            box.style.width = (b.w * 100) + '%';
+            box.style.height = (b.h * 100) + '%';
+            const label = document.createElement('div');
+            label.className = 'face-label';
+            label.textContent = r.person ? (r.person.name + ' · ' + r.person.employee_id) : (r.status_label || '未登记');
+            box.appendChild(label);
+            overlay.appendChild(box);
+        });
+    }
+
+    async function startCamera() {
+        if (stream) { return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showError('当前浏览器不支持摄像头调用，请使用 Chrome / Edge，并通过 http://127.0.0.1:8000 访问。');
+            return;
+        }
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false
+            });
+            video.srcObject = stream;
+            preview.hidden = true;
+            video.hidden = false;
+            drawBoxes([]);
+            btnCapture.disabled = false;
+        } catch (e) {
+            showError('无法打开摄像头：' + e.message + '。请确认已授权摄像头权限，且页面通过 localhost / 127.0.0.1 访问。');
+        }
+    }
+
+    async function capture() {
+        if (!stream) { return; }
+        const w = video.videoWidth || 640;
+        const h = video.videoHeight || 480;
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+        preview.src = dataUrl;
+        preview.hidden = false;
+        video.hidden = true;
+        drawBoxes([]);
+        btnCapture.disabled = true;
+        showBusy('正在后台与库内人脸特征比对…');
+
+        try {
+            const resp = await fetch("{% url 'recognition:recognize_api' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({ image: dataUrl })
+            });
+            const data = await resp.json();
+            renderResult(data);
+        } catch (e) {
+            showError('网络或服务异常：' + e.message);
+        } finally {
+            btnCapture.disabled = false;
+        }
+    }
+
+    btnStart.addEventListener('click', () => {
+        if (stream) {
+            preview.hidden = true;
+            video.hidden = false;
+            return;
+        }
+        startCamera();
+    });
+    btnCapture.addEventListener('click', capture);
+    startCamera();
+})();
+</script>
+{% endblock %}

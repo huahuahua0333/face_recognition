@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}识别记录 · 人脸识别签到系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>识别记录</h2>
+    <p style="color:var(--muted);font-size:14px;">每一次抓拍比对的结果都会写入记录表，可按人员或状态筛选。</p>
+
+    <form class="filter-bar" method="get" action="{% url 'recognition:records_list' %}">
+        <input type="text" name="q" value="{{ keyword }}" placeholder="姓名 / 工号 / 说明关键字">
+        <select name="status">
+            <option value="">全部状态</option>
+            {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <input type="date" name="date_from" value="{{ date_from }}" title="开始日期">
+        <input type="date" name="date_to" value="{{ date_to }}" title="结束日期">
+        <button type="submit" class="btn primary">筛选</button>
+        <a class="btn" href="{% url 'recognition:records_list' %}">重置</a>
+        <a class="btn" href="{% url 'recognition:export_records' %}?{{ request.GET.urlencode }}">导出 CSV</a>
+    </form>
+
+    {% if records %}
+    <table>
+        <thead>
+            <tr>
+                <th>时间</th>
+                <th>状态</th>
+                <th>匹配人员</th>
+                <th>工号</th>
+                <th>特征距离</th>
+                <th>抓拍照片</th>
+                <th>说明</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for record in records %}
+            <tr>
+                <td>{{ record.created_at|date:"Y-m-d H:i:s" }}</td>
+                <td><span class="status-tag tag-{{ record.status }}">{{ record.get_status_display }}</span></td>
+                <td>{{ record.person.name|default:"—" }}</td>
+                <td>{{ record.person.employee_id|default:"—" }}</td>
+                <td>{% if record.distance %}{{ record.distance|floatformat:3 }}{% else %}—{% endif %}</td>
+                <td>
+                    {% if record.snapshot %}
+                    <a href="{{ record.snapshot.url }}" target="_blank">
+                        <img class="thumb" src="{{ record.snapshot.url }}" alt="抓拍快照">
+                    </a>
+                    {% else %}—{% endif %}
+                </td>
+                <td style="max-width:280px;">{{ record.message }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty">暂无识别记录。</div>
+    {% endif %}
+</div>
+{% endblock %}
